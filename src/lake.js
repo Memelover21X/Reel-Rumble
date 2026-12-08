@@ -1,6 +1,6 @@
 // Durable Object: one instance per room. Holds the live game and every player's WebSocket.
 import { Game } from './game.js';
-import { TICK_HZ, SNAP_EVERY, COLORS } from '../public/shared.js';
+import { TICK_HZ, SNAP_EVERY, COLORS, GAME_VERSION } from '../public/shared.js';
 
 const TOKEN_RE = /^[a-z0-9]{16,40}$/i;
 const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) || 'Angler';
@@ -55,6 +55,14 @@ export class Lake {
 
     if (!conn.joined) {
       if (msg.t !== 'join' || !TOKEN_RE.test(String(msg.token || ''))) return;
+      if (msg.v !== GAME_VERSION) {
+        // Page from a different version of the game: ask it to reload instead of letting it play out of sync.
+        // (Pages from before version checks ignore 'outdated', so they also get a chat line.)
+        this.send(conn, { t: 'outdated', v: GAME_VERSION });
+        this.send(conn, { t: 'chat', n: 'Server', c: 0, m: 'The game was updated. Please refresh the page.' });
+        try { conn.ws.close(4001, 'Outdated'); } catch {}
+        return;
+      }
       if (conn.joining) return;
       conn.joining = true;
       const token = msg.token;
@@ -76,7 +84,7 @@ export class Lake {
       conn.token = token;
       const p = this.game.addPlayer(conn.id, name, profile);
       p.name = name;
-      this.send(conn, { t: 'welcome', id: conn.id });
+      this.send(conn, { t: 'welcome', id: conn.id, v: GAME_VERSION });
       this.broadcastRoster();
       this.sendLeaderboard();
       this.ensureLoop();

@@ -1,7 +1,7 @@
 import {
   WORLD, HARBOR, HARBORS, ISLANDS, ZONES, FISH, HOSTILE, UPGRADES, MAX_LV, CAST_RANGE, COLORS,
-  zoneAt, inHarbor, harborAt, playerStats, stepBoat, upgradeCost, seeded,
-} from './shared.js';
+  zoneAt, inHarbor, harborAt, playerStats, stepBoat, upgradeCost, seeded, GAME_VERSION,
+} from './shared.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('c');
@@ -56,10 +56,11 @@ function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws?room=${encodeURIComponent(room)}`);
-  ws.onopen = () => { send({ t: 'join', name: wantName, token }); $('conn').hidden = true; };
+  ws.onopen = () => { send({ t: 'join', name: wantName, token, v: GAME_VERSION }); $('conn').hidden = true; };
   ws.onmessage = (e) => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onclose = (e) => {
     if (e.code === 4000) { $('conn').hidden = false; $('conn').textContent = 'Opened in another tab.'; joined = false; return; }
+    if (e.code === 4001) { outdated(); return; }
     if (joined) { $('conn').hidden = false; setTimeout(connect, 1500); }
   };
 }
@@ -76,9 +77,24 @@ function start() {
   connect();
 }
 
+// Page and server are different versions. Reload once to pick up the new page; if that doesn't fix it,
+// the server itself is behind, so say so instead of reloading forever.
+function outdated() {
+  joined = false;
+  const tried = store.get('rr_reloaded') === String(GAME_VERSION);
+  if (!tried) { store.set('rr_reloaded', String(GAME_VERSION)); location.reload(); return; }
+  $('conn').hidden = false;
+  $('conn').textContent = 'The game is updating. Wait a minute, then refresh the page.';
+}
+
 function onMsg(m) {
   switch (m.t) {
-    case 'welcome': myId = m.id; local.ready = false; break;
+    case 'welcome':
+      // A server without a version (or another one) is out of step with this page: don't play out of sync.
+      if (m.v !== GAME_VERSION) { outdated(); ws.close(); return; }
+      store.set('rr_reloaded', '');
+      myId = m.id; local.ready = false; break;
+    case 'outdated': outdated(); break;
     case 'roster': {
       names.clear();
       for (const [id, n, c] of m.list) names.set(id, { name: n, color: c });
