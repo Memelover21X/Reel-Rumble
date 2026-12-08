@@ -34,9 +34,13 @@ body.touch .desk { display: none; }
 #lb li.off { opacity: .55; }
 #lb li .s { color: #fde047; }
 
-#boss { left: 50%; top: 12px; transform: translateX(-50%); width: min(60vw, 420px); text-align: center; font-weight: 800; letter-spacing: 3px; color: #d0bfff; text-shadow: 0 0 10px #7048e8; }
-#boss .bar { height: 12px; margin-top: 3px; }
-#boss .bar i { background: linear-gradient(90deg, #7048e8, #e64980); }
+#bosses { left: 50%; top: 12px; transform: translateX(-50%); width: min(60vw, 420px); display: flex; flex-direction: column; gap: 6px; }
+.boss { text-align: center; font-weight: 800; letter-spacing: 3px; color: #d0bfff; text-shadow: 0 0 10px #7048e8; }
+.boss .bar { height: 12px; margin-top: 3px; }
+.boss .bar i { background: linear-gradient(90deg, #7048e8, #e64980); }
+.boss.mini { color: #ffd8a8; text-shadow: 0 0 10px #e8590c; font-size: 13px; }
+.boss.mini .bar { height: 9px; }
+.boss.mini .bar i { background: linear-gradient(90deg, #e8590c, #fcc419); }
 
 #reel { left: 50%; bottom: 150px; transform: translateX(-50%); width: min(80vw, 360px); padding: 10px 12px; background: rgba(8,24,44,.75); border-radius: 12px; }
 #reel .lbl { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }

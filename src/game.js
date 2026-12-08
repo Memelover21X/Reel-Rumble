@@ -1,7 +1,7 @@
 // Authoritative game simulation for one lake (room). Pure JS, no Cloudflare APIs.
 import {
-  WORLD, HARBOR, ZONES, FISH, HOSTILE, UPGRADES, MAX_LV, CAST_RANGE, BOAT_R, COLORS,
-  LINE_STATES, zoneAt, inHarbor, inWater, playerStats, stepBoat, upgradeCost,
+  WORLD, HARBOR, ZONES, FISH, HOSTILE, HOSTILE_ID, UPGRADES, MAX_LV, CAST_RANGE, BOAT_R, COLORS, VIEW,
+  LINE_STATES, zoneAt, inHarbor, inWater, nearestHarbor, playerStats, stepBoat, upgradeCost,
 } from '../public/shared.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -10,11 +10,20 @@ const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 const r0 = (n) => Math.round(n);
 const r2 = (n) => Math.round(n * 100) / 100;
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const PASSIVE_TARGET = [16, 14, 12];
+
+// Passive fish kept alive in each zone, roughly proportional to its area.
+const PASSIVE_TARGET = ZONES.map((Z) => Math.round(((Z.x1 - Z.x0) * (Z.y1 - Z.y0)) / 1e6 * 9) + 4);
+const BOSSES = HOSTILE.map((H, i) => (H.boss ? i : -1)).filter((i) => i >= 0);
+const BOSS_FIRST = (H) => (H.mini ? rand(45, 100) : 150);
+const BOSS_RESPAWN = (H) => (H.mini ? rand(160, 220) : 300);
+const SNAP_FISH = 0, SNAP_HOSTILE = 1;
+const FLAG_CHARGE = 1, FLAG_DIVE = 2, FLAG_WARN = 4;
+const LINE_SNAP_STRAIN = 0.45; // seconds the line can sit at full tension before it snaps
 
 function pickWeighted(items, weightOf) {
   let total = 0;
   for (const it of items) total += weightOf(it);
+  if (total <= 0) return null;
   let r = Math.random() * total;
   for (const it of items) { r -= weightOf(it); if (r <= 0) return it; }
   return items[items.length - 1];
@@ -30,8 +39,9 @@ export class Game {
     this.nextFish = 1;
     this.spawnT = 0;
     this.hostileT = 0;
-    this.bossTimer = 120;
-    for (let z = 0; z < 3; z++) for (let i = 0; i < PASSIVE_TARGET[z]; i++) this.spawnPassive(z);
+    this.bossT = {};
+    for (const i of BOSSES) this.bossT[i] = BOSS_FIRST(HOSTILE[i]);
+    for (let z = 0; z < ZONES.length; z++) for (let i = 0; i < PASSIVE_TARGET[z]; i++) this.spawnPassive(z);
   }
 
   emit(ev) { this.events.push(ev); }
@@ -89,14 +99,14 @@ export class Game {
         if (!inWater(tx, ty, 6) || inHarbor(tx, ty, 10)) return this.tell(p, { e: 'tip', m: "Can't cast there." });
         p.line = {
           sx: p.x, sy: p.y, x: p.x, y: p.y, tx, ty, ax: tx, ay: ty, s: 'fly', t: 0,
-          wait: rand(1.5, 4) * st.biteMul, bt: 0, fish: null, tension: 0, progress: 0, burst: 0, burstT: rand(1, 2),
+          wait: rand(1.5, 4) * st.biteMul, bt: 0, fish: null, tension: 0, progress: 0, strain: 0, burst: 0, burstT: rand(1.2, 2.2),
         };
         break;
       }
       case 'hook': {
         const L = p.line;
         if (!L || L.s !== 'bite') return;
-        L.s = 'reel'; L.progress = 25; L.tension = 10; p.reeling = true;
+        L.s = 'reel'; L.progress = 25; L.tension = 10; L.strain = 0; p.reeling = true;
         const f = this.fish.get(L.fish);
         if (f) this.tell(p, { e: 'hooked', f: FISH[f.sp].name });
         break;
@@ -116,7 +126,7 @@ export class Game {
       case 'buy': {
         const k = msg.k;
         if (!Object.prototype.hasOwnProperty.call(UPGRADES, k) || p.dead) return;
-        if (!inHarbor(p.x, p.y)) return this.tell(p, { e: 'tip', m: 'Visit the harbor to shop.' });
+        if (!inHarbor(p.x, p.y)) return this.tell(p, { e: 'tip', m: 'Visit a harbor or outpost to shop.' });
         if (p.lv[k] >= MAX_LV) return;
         const cost = upgradeCost(k, p.lv[k]);
         if (p.coins < cost) return this.tell(p, { e: 'tip', m: 'Not enough coins.' });
@@ -143,11 +153,12 @@ export class Game {
     f.a = rand(0, Math.PI * 2);
   }
 
-  damage(p, amount, f) {
+  // from = where the blow came from (defaults to the attacker), for knockback.
+  damage(p, amount, f, from = f) {
     if (p.dead) return;
     p.hp -= amount;
     p.lastHit = this.time;
-    const a = Math.atan2(p.y - f.y, p.x - f.x);
+    const a = Math.atan2(p.y - from.y, p.x - from.x);
     p.vx += Math.cos(a) * 220; p.vy += Math.sin(a) * 220;
     if (p.line && p.line.s === 'reel') p.line.tension += 15;
     this.emit({ e: 'hurt', id: p.id, x: r0(p.x), y: r0(p.y) });
@@ -164,7 +175,7 @@ export class Game {
   randomSpot(zone, pad, awayFromPlayers = 0) {
     const Z = ZONES[zone];
     for (let i = 0; i < 30; i++) {
-      const x = rand(Z.x0 + pad, Z.x1 - pad), y = rand(pad, WORLD.h - pad);
+      const x = rand(Z.x0 + pad, Z.x1 - pad), y = rand(Z.y0 + pad, Z.y1 - pad);
       if (!inWater(x, y, pad) || inHarbor(x, y, 120)) continue;
       let ok = true;
       if (awayFromPlayers) for (const p of this.players.values()) if (dist(x, y, p.x, p.y) < awayFromPlayers) { ok = false; break; }
@@ -176,53 +187,89 @@ export class Game {
   spawnPassive(zone) {
     const spot = this.randomSpot(zone, 30);
     if (!spot) return;
-    const sp = FISH.indexOf(pickWeighted(FISH, (s) => s.zones[zone]));
+    const pick = pickWeighted(FISH, (s) => s.zones[zone] || 0);
+    if (!pick) return;
+    const sp = FISH.indexOf(pick);
     const id = this.nextFish++;
-    this.fish.set(id, { id, k: 0, sp, zone, x: spot.x, y: spot.y, a: rand(0, 6.28), state: 'wander', wt: 0, speed: rand(25, 45), owner: null });
+    this.fish.set(id, { id, k: SNAP_FISH, sp, zone, x: spot.x, y: spot.y, a: rand(0, 6.28), state: 'wander', wt: 0, speed: rand(25, 45), owner: null });
   }
 
-  spawnHostile(sp, zone, x, y) {
+  spawnHostile(sp, x, y) {
     const H = HOSTILE[sp];
     const id = this.nextFish++;
-    const f = { id, k: 1, sp, zone, x, y, a: rand(0, 6.28), hp: H.hp, wt: 0, cd: 0, target: null, dmgBy: {} };
+    const f = {
+      id, k: SNAP_HOSTILE, sp, x, y, a: rand(0, 6.28), hp: H.hp, wt: 0, cd: 0, dmgBy: {}, far: 0,
+      abT: (H.ab || []).map((ab) => ab.every * rand(0.6, 1)), charge: 0, dive: 0, warn: null,
+    };
     this.fish.set(id, f);
     return f;
+  }
+
+  // Can a hostile of this kind be at (x, y)? Hostiles stay in their own zones and out of harbors.
+  canSwim(H, x, y, pad) {
+    if (!inWater(x, y, pad) || inHarbor(x, y, H.size + 40)) return false;
+    return H.zones.includes(zoneAt(x, y));
+  }
+
+  // Enemies spawn around players (the map is too big to fill), and drift away when nobody is near.
+  spawnNearPlayers() {
+    const alive = [...this.players.values()].filter((p) => !p.dead);
+    let total = 0;
+    for (const f of this.fish.values()) if (f.k === SNAP_HOSTILE && !HOSTILE[f.sp].boss) total++;
+    const globalCap = Math.min(70, 10 + 10 * alive.length);
+    for (const p of alive) {
+      if (total >= globalCap || inHarbor(p.x, p.y, 60)) continue;
+      const z = zoneAt(p.x, p.y), cap = ZONES[z].hostile;
+      if (!cap) continue;
+      let near = 0;
+      for (const f of this.fish.values()) if (f.k === SNAP_HOSTILE && !HOSTILE[f.sp].boss && dist(f.x, f.y, p.x, p.y) < 1300) near++;
+      if (near >= cap) continue;
+      const kind = pickWeighted(HOSTILE, (H) => (!H.boss && H.zones.includes(z) ? 1 : 0));
+      if (!kind) continue;
+      const sp = HOSTILE_ID[kind.name];
+      for (let i = 0; i < 20; i++) {
+        const a = rand(0, Math.PI * 2), d = rand(700, 1050);
+        const x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+        if (!this.canSwim(kind, x, y, 40)) continue;
+        let clear = true;
+        for (const q of alive) if (dist(x, y, q.x, q.y) < 600) { clear = false; break; }
+        if (!clear) continue;
+        const n = Math.min(kind.pack || 1, cap - near);
+        for (let j = 0; j < n; j++) {
+          const jx = x + rand(-30, 30), jy = y + rand(-30, 30);
+          if (this.canSwim(kind, jx, jy, 10)) { this.spawnHostile(sp, jx, jy); total++; }
+        }
+        break;
+      }
+    }
   }
 
   spawning(dt) {
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawnT = 0.5;
-      const counts = [0, 0, 0];
-      for (const f of this.fish.values()) if (f.k === 0) counts[f.zone]++;
-      for (let z = 0; z < 3; z++) if (counts[z] < PASSIVE_TARGET[z]) this.spawnPassive(z);
+      const counts = ZONES.map(() => 0);
+      for (const f of this.fish.values()) if (f.k === SNAP_FISH) counts[f.zone]++;
+      for (let z = 0; z < ZONES.length; z++) if (counts[z] < PASSIVE_TARGET[z]) this.spawnPassive(z);
     }
-    const n = this.players.size;
-    if (!n) return;
+    if (!this.players.size) return;
     this.hostileT -= dt;
     if (this.hostileT <= 0) {
-      this.hostileT = 3;
-      let pir = 0, sharks = 0;
-      for (const f of this.fish.values()) if (f.k === 1) { if (f.sp === 0) pir++; else if (f.sp === 1) sharks++; }
-      if (pir < Math.min(14, 4 + 2 * n)) {
-        const spot = this.randomSpot(Math.random() < 0.5 ? 1 : 2, 60, 380);
-        if (spot) for (let i = 0; i < 3; i++) this.spawnHostile(0, zoneAt(spot.x), spot.x + rand(-30, 30), spot.y + rand(-30, 30));
-      }
-      if (sharks < Math.min(5, 1 + n)) {
-        const spot = this.randomSpot(2, 60, 420);
-        if (spot) this.spawnHostile(1, 2, spot.x, spot.y);
-      }
+      this.hostileT = 2.5;
+      this.spawnNearPlayers();
     }
-    let boss = false;
-    for (const f of this.fish.values()) if (f.k === 1 && HOSTILE[f.sp].boss) { boss = true; break; }
-    if (!boss) {
-      this.bossTimer -= dt;
-      if (this.bossTimer <= 0) {
-        const spot = this.randomSpot(2, 100, 500) || { x: 2150, y: 300 };
-        this.spawnHostile(2, 2, spot.x, spot.y);
-        this.bossTimer = 300;
-        this.emit({ e: 'boss' });
-      }
+    const alive = new Set();
+    for (const f of this.fish.values()) if (f.k === SNAP_HOSTILE && HOSTILE[f.sp].boss) alive.add(f.sp);
+    for (const i of BOSSES) {
+      if (alive.has(i)) continue;
+      this.bossT[i] -= dt;
+      if (this.bossT[i] > 0) continue;
+      const H = HOSTILE[i];
+      const spot = this.randomSpot(H.zones[0], 120, 550);
+      if (!spot) { this.bossT[i] = 5; continue; }
+      this.spawnHostile(i, spot.x, spot.y);
+      this.bossT[i] = BOSS_RESPAWN(H);
+      this.emit({ e: 'boss', n: H.name, z: ZONES[H.zones[0]].name, mini: H.mini ? 1 : 0 });
     }
   }
 
@@ -235,8 +282,9 @@ export class Game {
       if (p.dead > 0) {
         p.dead -= dt;
         if (p.dead <= 0) {
+          const h = nearestHarbor(p.x, p.y);
           p.dead = 0; p.vx = p.vy = 0;
-          p.x = HARBOR.x + rand(-50, 50); p.y = HARBOR.y + rand(-50, 50);
+          p.x = h.x + rand(-50, 50); p.y = h.y + rand(-50, 50);
           p.hp = playerStats(p.lv).maxHp;
         }
         continue;
@@ -251,7 +299,7 @@ export class Game {
     }
 
     for (const f of this.fish.values()) {
-      if (f.k === 0) this.updatePassive(f, dt);
+      if (f.k === SNAP_FISH) this.updatePassive(f, dt);
       else this.updateHostile(f, dt);
     }
 
@@ -278,7 +326,7 @@ export class Game {
         if (L.wait <= 0) {
           let best = null, bd = 290;
           for (const c of this.fish.values()) {
-            if (c.k !== 0 || c.owner) continue;
+            if (c.k !== SNAP_FISH || c.owner) continue;
             const d = dist(c.x, c.y, L.x, L.y);
             if (d < bd) { bd = d; best = c; }
           }
@@ -310,17 +358,21 @@ export class Game {
         if (!f) { this.clearLine(p); break; }
         const sp = FISH[f.sp];
         L.burstT -= dt;
-        if (L.burstT <= 0) { L.burst = L.burst ? 0 : 1; L.burstT = L.burst ? rand(0.6, 1.4) : rand(1.0, 2.5); }
-        const pull = sp.pull * (L.burst ? 2.2 : 0.6);
+        if (L.burstT <= 0) { L.burst = L.burst ? 0 : 1; L.burstT = L.burst ? rand(0.5, 1.2) : rand(1.2, 2.6); }
+        // The fish tires as it gets closer, so the end of the fight is easier than the start.
+        const tire = 1 - 0.5 * clamp(L.progress / 100, 0, 1);
+        const pull = sp.pull * tire * (L.burst ? 2.6 : 0.5);
         if (p.reeling) {
-          L.tension += (18 + 32 * pull) * dt;
-          L.progress += st.reel * dt * (40 / (sp.stamina + 10)) * (L.burst ? 0.4 : 1);
+          L.tension += (10 + 24 * pull) * st.drag * dt;
+          L.progress += st.reel * (45 / (sp.stamina + 15)) * (L.burst ? 0.2 : 1) * dt;
         } else {
-          L.tension -= 40 * dt;
-          L.progress -= (3 + 6 * pull) * dt;
+          L.tension -= 50 * dt;
+          L.progress -= (L.burst ? 0.8 + 1.2 * pull : 0.4 * pull) * dt;
         }
         L.tension = clamp(L.tension, 0, 100);
-        if (L.tension >= 100) {
+        // A moment at full tension is forgiven; staying there snaps the line.
+        if (L.tension >= 100) L.strain += dt; else L.strain = Math.max(0, L.strain - 2 * dt);
+        if (L.strain >= LINE_SNAP_STRAIN) {
           this.clearLine(p);
           return this.tell(p, { e: 'tip', m: `Snap! The ${sp.name} broke your line.` });
         }
@@ -374,45 +426,120 @@ export class Game {
     }
     const Z = ZONES[f.zone];
     if (f.x < Z.x0 + 20) f.a = 0; else if (f.x > Z.x1 - 20) f.a = Math.PI;
+    else if (f.y < Z.y0 + 20) f.a = Math.PI / 2; else if (f.y > Z.y1 - 20) f.a = -Math.PI / 2;
     const sp = f.state === 'flee' ? 140 : f.speed;
     const nx = f.x + Math.cos(f.a) * sp * dt, ny = f.y + Math.sin(f.a) * sp * dt;
     if (!inWater(nx, ny, 8) || inHarbor(nx, ny, 40)) { f.a += Math.PI + rand(-0.6, 0.6); return; }
     f.x = nx; f.y = ny;
   }
 
+  useAbility(f, H, ab, target) {
+    switch (ab.k) {
+      case 'charge':
+        f.charge = ab.dur;
+        f.a = Math.atan2(target.y - f.y, target.x - f.x);
+        this.emit({ e: 'roar', x: r0(f.x), y: r0(f.y) });
+        break;
+      case 'summon': {
+        const sp = HOSTILE_ID[ab.sp], M = HOSTILE[sp];
+        let near = 0;
+        for (const o of this.fish.values()) if (o.sp === sp && dist(o.x, o.y, f.x, f.y) < 700) near++;
+        for (let i = 0; i < ab.n && near < 6; i++) {
+          const a = rand(0, Math.PI * 2);
+          const x = f.x + Math.cos(a) * (H.size + 40), y = f.y + Math.sin(a) * (H.size + 40);
+          if (this.canSwim(M, x, y, 10)) { this.spawnHostile(sp, x, y); near++; }
+        }
+        this.emit({ e: 'summon', x: r0(f.x), y: r0(f.y), n: H.name, m: M.name });
+        break;
+      }
+      case 'dive':
+        f.dive = ab.dur;
+        this.emit({ e: 'dive', x: r0(f.x), y: r0(f.y) });
+        break;
+      case 'slam':
+        f.warn = { x: f.x, y: f.y, r: ab.r, dmg: ab.dmg, t: ab.warn };
+        this.emit({ e: 'warn', x: r0(f.x), y: r0(f.y), r: ab.r, t: ab.warn });
+        break;
+    }
+  }
+
   updateHostile(f, dt) {
     const H = HOSTILE[f.sp];
     f.cd = Math.max(0, f.cd - dt);
-    let target = null, td = H.aggro;
+    let target = null, td = H.aggro, nearest = Infinity;
     for (const p of this.players.values()) {
-      if (p.dead || inHarbor(p.x, p.y, 30)) continue;
       const d = dist(p.x, p.y, f.x, f.y);
+      if (d < nearest) nearest = d;
+      if (p.dead || inHarbor(p.x, p.y, 30)) continue;
       if (d < td) { td = d; target = p; }
     }
+    // Ordinary enemies vanish when nobody has been near them for a while.
+    if (!H.boss) {
+      f.far = nearest > 1800 ? f.far + dt : 0;
+      if (f.far > 15) { this.fish.delete(f.id); return; }
+    }
+
+    // Abilities
+    if (f.warn) {
+      f.warn.t -= dt;
+      if (f.warn.t <= 0) {
+        const w = f.warn; f.warn = null;
+        this.emit({ e: 'slam', x: r0(w.x), y: r0(w.y), r: w.r });
+        for (const p of this.players.values()) {
+          if (!p.dead && !inHarbor(p.x, p.y) && dist(p.x, p.y, w.x, w.y) < w.r + BOAT_R) this.damage(p, w.dmg, f, w);
+        }
+      }
+    }
+    if (H.ab && target && !f.charge && !f.dive && !f.warn) {
+      for (let i = 0; i < H.ab.length; i++) {
+        f.abT[i] -= dt;
+        if (f.abT[i] <= 0) { f.abT[i] = H.ab[i].every * rand(0.85, 1.15); this.useAbility(f, H, H.ab[i], target); break; }
+      }
+    }
+
     let speed;
-    if (target) {
+    if (f.charge > 0) {
+      f.charge -= dt;
+      const ab = H.ab.find((a) => a.k === 'charge');
+      speed = H.speed * ab.mult;
+      if (target) {
+        const want = Math.atan2(target.y - f.y, target.x - f.x);
+        f.a += clamp(Math.atan2(Math.sin(want - f.a), Math.cos(want - f.a)), -1.2 * dt, 1.2 * dt);
+      }
+    } else if (target) {
       const want = Math.atan2(target.y - f.y, target.x - f.x);
       const diff = Math.atan2(Math.sin(want - f.a), Math.cos(want - f.a));
       f.a += clamp(diff, -6 * dt, 6 * dt);
-      speed = H.speed;
+      speed = f.dive > 0 ? H.speed * 1.6 : H.speed;
     } else {
       f.wt -= dt;
       if (f.wt <= 0) { f.wt = rand(1.5, 3.5); f.a += rand(-1.5, 1.5); }
       speed = H.speed * 0.4;
     }
+    if (f.dive > 0) {
+      f.dive -= dt;
+      if (f.dive <= 0) {
+        f.dive = 0;
+        this.emit({ e: 'surface', x: r0(f.x), y: r0(f.y), r: H.size + 60 });
+        for (const p of this.players.values()) {
+          if (!p.dead && !inHarbor(p.x, p.y) && dist(p.x, p.y, f.x, f.y) < H.size + 60 + BOAT_R) this.damage(p, Math.round(H.dmg * 1.2), f);
+        }
+      }
+    }
+
     let nx = f.x + Math.cos(f.a) * speed * dt, ny = f.y + Math.sin(f.a) * speed * dt;
-    const pad = Math.min(f.sp === 2 ? 30 : H.size, 30);
-    if (!inWater(nx, ny, pad * 0.5) || inHarbor(nx, ny, H.size + 40)) {
+    const pad = Math.min(H.size, 30) * 0.5;
+    if (!this.canSwim(H, nx, ny, pad)) {
+      if (f.charge > 0) f.charge = 0;
       // slide along obstacles: try only x, then only y, otherwise turn
-      if (inWater(nx, f.y, pad * 0.5) && !inHarbor(nx, f.y, H.size + 40)) ny = f.y;
-      else if (inWater(f.x, ny, pad * 0.5) && !inHarbor(f.x, ny, H.size + 40)) nx = f.x;
+      if (this.canSwim(H, nx, f.y, pad)) ny = f.y;
+      else if (this.canSwim(H, f.x, ny, pad)) nx = f.x;
       else { f.a += Math.PI * 0.5 + rand(-0.5, 0.5); return; }
     }
-    if (nx < H.minX) { nx = H.minX; if (!target) f.a = rand(-0.8, 0.8); }
     f.x = nx; f.y = ny;
-    if (target && td < H.size + BOAT_R + 4 && f.cd <= 0) {
+    if (target && f.dive <= 0 && td < H.size + BOAT_R + 4 && f.cd <= 0) {
       f.cd = H.cd;
-      this.damage(target, H.dmg, f);
+      this.damage(target, f.charge > 0 ? Math.round(H.dmg * 1.5) : H.dmg, f);
     }
   }
 
@@ -422,9 +549,9 @@ export class Game {
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       if (s.life <= 0 || !inWater(s.x, s.y)) continue;
       for (const f of this.fish.values()) {
-        if (f.k !== 1) continue;
+        if (f.k !== SNAP_HOSTILE || f.dive > 0) continue;
         const H = HOSTILE[f.sp];
-        if (dist(s.x, s.y, f.x, f.y) < H.size + 6) {
+        if (Math.abs(s.x - f.x) < H.size + 6 && dist(s.x, s.y, f.x, f.y) < H.size + 6) {
           f.hp -= s.dmg;
           f.dmgBy[s.o] = (f.dmgBy[s.o] || 0) + s.dmg;
           this.emit({ e: 'hit', x: r0(s.x), y: r0(s.y) });
@@ -448,12 +575,12 @@ export class Game {
       for (const id in f.dmgBy) {
         const p = this.players.get(+id);
         if (!p || !total) continue;
-        const v = Math.max(50, Math.round(H.value * f.dmgBy[id] / total));
+        const v = Math.max(Math.round(H.value * 0.1), Math.round(H.value * f.dmgBy[id] / total));
         p.coins += v; p.score += v; p.kills++; p.dirty = true;
         rewards.push([p.name, v]);
       }
-      this.emit({ e: 'bossdown', r: rewards, x: r0(f.x), y: r0(f.y) });
-      this.bossTimer = 300;
+      this.emit({ e: 'bossdown', n: H.name, mini: H.mini ? 1 : 0, r: rewards, x: r0(f.x), y: r0(f.y) });
+      this.bossT[f.sp] = BOSS_RESPAWN(H);
       return;
     }
     if (killer) {
@@ -462,21 +589,32 @@ export class Game {
     }
   }
 
-  snapshot() {
+  // Players: everyone (needed for the minimap). Fish and shots: only what is near this player,
+  // plus every boss so the minimap and boss bars work anywhere.
+  snapshotFor(viewer) {
     const P = [];
     for (const p of this.players.values()) {
       const L = p.line;
       P.push([p.id, r0(p.x), r0(p.y), r2(p.a), Math.ceil(p.hp), playerStats(p.lv).maxHp, p.dead > 0 ? 1 : 0,
         L ? [r0(L.x), r0(L.y), LINE_STATES.indexOf(L.s), r0(L.tension), r0(L.progress), L.burst] : 0]);
     }
+    const vx = viewer ? viewer.x : WORLD.w / 2, vy = viewer ? viewer.y : WORLD.h / 2;
+    const near = (x, y) => Math.abs(x - vx) < VIEW.w && Math.abs(y - vy) < VIEW.h;
     const F = [];
-    let boss = -1;
+    const B = [];
     for (const f of this.fish.values()) {
-      const hp = f.k === 1 ? Math.ceil((f.hp / HOSTILE[f.sp].hp) * 100) : 0;
-      if (f.k === 1 && HOSTILE[f.sp].boss) boss = hp;
-      F.push([f.id, f.k, f.sp, r0(f.x), r0(f.y), r2(f.a), hp, f.k === 0 && f.state !== 'wander' && f.state !== 'flee' ? 1 : 0]);
+      const boss = f.k === SNAP_HOSTILE && HOSTILE[f.sp].boss;
+      if (!boss && !near(f.x, f.y)) continue;
+      let hp = 0, flag = 0;
+      if (f.k === SNAP_HOSTILE) {
+        hp = Math.ceil((f.hp / HOSTILE[f.sp].hp) * 100);
+        flag = (f.charge > 0 ? FLAG_CHARGE : 0) | (f.dive > 0 ? FLAG_DIVE : 0) | (f.warn ? FLAG_WARN : 0);
+        if (boss) B.push([f.id, f.sp, hp]);
+      } else flag = f.state !== 'wander' && f.state !== 'flee' ? 1 : 0;
+      F.push([f.id, f.k, f.sp, r0(f.x), r0(f.y), r2(f.a), hp, flag]);
     }
-    const S = this.shots.map((s) => [r0(s.x), r0(s.y), r2(s.a)]);
-    return { t: 's', P, F, S, b: boss };
+    const S = [];
+    for (const s of this.shots) if (near(s.x, s.y)) S.push([r0(s.x), r0(s.y), r2(s.a)]);
+    return { t: 's', P, F, S, B };
   }
 }
