@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Reel Rumble 3D</title>
+<link rel="stylesheet" href="../style.css?v=5">
+</head>
+<body>
+<canvas id="c3"></canvas>
+<canvas id="c"></canvas>
+
+<div id="join" class="panel">
+  <h1>Reel Rumble <span class="three">3D</span></h1>
+  <p class="sub">Multiplayer fishing. The fish fight back.</p>
+  <input id="name" maxlength="16" placeholder="Your name" autocomplete="off">
+  <input id="room" maxlength="32" placeholder="Room (blank = main)" autocomplete="off">
+  <button id="play">Set sail</button>
+  <a class="modelink" href="/">‹ Classic 2D</a>
+  <details id="account">
+    <summary>Account code</summary>
+    <p>This code is your account. Use it to get your coins and upgrades back on another device, browser or web address.</p>
+    <div class="coderow"><code id="mycode"></code><button id="copycode" type="button">Copy</button></div>
+    <input id="usecode" maxlength="40" placeholder="Paste a code to switch account" autocomplete="off" spellcheck="false">
+    <div id="codemsg"></div>
+  </details>
+  <div class="help desk">
+    <b>WASD</b> sail · <b>Click / Space</b> cast, hook, hold to reel<br>
+    <b>Right-click / F</b> harpoon · <b>E</b> shop (harbor &amp; outposts) · <b>Q</b> reel in · <b>Enter</b> chat · <b>Scroll</b> zoom
+  </div>
+  <div class="help mob">
+    Left thumb sails · 🎣 cast, hook, hold to reel · 🔱 harpoon (auto-aims) · 🛒 shop
+  </div>
+</div>
+
+<div id="hud" hidden>
+  <div id="stats">
+    <div class="row"><span id="coins">$0</span><span id="zone">Harbor</span><span id="ping"></span></div>
+    <div class="bar hp"><i id="hpfill"></i><span id="hptext"></span></div>
+  </div>
+  <div id="lb"><b>Top anglers</b><ol id="lblist"></ol></div>
+  <div id="bosses"></div>
+  <div id="reel" hidden>
+    <div class="lbl"><span id="reelname">Reeling</span><span id="thrash">THRASHING!</span></div>
+    <div class="bar tension"><i id="tensionfill"></i><span>tension</span></div>
+    <div class="bar progress"><i id="progressfill"></i><span>distance</span></div>
+  </div>
+  <div id="hint"></div>
+  <div id="banner"></div>
+  <div id="feed"></div>
+  <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="140" placeholder="Enter to chat"></div>
+  <div id="shop" class="panel" hidden>
+    <div class="shophead"><b>Harbor shop</b><button id="shopclose">✕</button></div>
+    <div id="shopcoins"></div>
+    <div id="shoplist"></div>
+    <div id="shopstats"></div>
+  </div>
+  <div id="touch" hidden>
+    <div id="stick"><div id="knob"></div></div>
+    <button id="bShop" class="tb">🛒</button>
+    <button id="bHarpoon" class="tb">🔱</button>
+    <button id="bFish" class="tb big">🎣</button>
+  </div>
+  <div id="dead" hidden>Sunk! Respawning at the harbor…</div>
+  <div id="conn" hidden>Reconnecting…</div>
+</div>
+<script type="module" src="game3d.js?v=5"></script>
+</body>
+</html>

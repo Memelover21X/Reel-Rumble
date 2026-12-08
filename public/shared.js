@@ -1,6 +1,6 @@
 // Shared between the Worker (server) and the browser (client).
 // Bump this whenever the game changes, so an old page and a new server (or the reverse) notice each other.
-export const GAME_VERSION = 4;
+export const GAME_VERSION = 5;
 export const WORLD = { w: 6400, h: 4000 };
 
 // Seven areas. Every zone is a rectangle; together they cover the whole world.
