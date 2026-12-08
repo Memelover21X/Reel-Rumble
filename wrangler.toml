@@ -1,0 +1,17 @@
+name = "reel-rumble"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# The browser game (HTML/JS/CSS) is served from ./public
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# One Durable Object per room runs the live game and holds the WebSockets
+[[durable_objects.bindings]]
+name = "LAKE"
+class_name = "Lake"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lake"]
