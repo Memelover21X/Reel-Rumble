@@ -25,14 +25,28 @@ Wrangler prints your URL, for example `https://reel-rumble.<you>.workers.dev`. S
 | Sail | WASD / arrows | Left joystick |
 | Cast, hook, reel | Click or Space (hold to reel) | 🎣 (hold to reel) |
 | Harpoon | Right-click or F, aimed at the cursor | 🔱 (aims at the nearest enemy) |
-| Shop (in the harbor) | E | 🛒 |
+| Shop (harbor or outpost) | E | 🛒 |
 | Reel in the line | Q | 🎣 while waiting |
 | Chat | Enter | Chat box |
 
-- **Fishing:** cast near the fish shadows. When the **!** appears, hook quickly, then hold to reel. Let go when the tension bar turns red or the fish is thrashing, or the line snaps. If you let go for too long, the fish escapes.
-- **Zones:** the Shallows are safe, with cheap fish. Open Water has better fish and piranha packs. The Deep has tuna, swordfish, sharks and the **Leviathan** boss, which surfaces every few minutes. Everyone who damages the Leviathan gets a share of $1,500.
-- **Danger:** hostile fish ram your boat. If you sink, you respawn at the harbor and lose 10% of your coins. You heal in the harbor, where no fish can follow.
-- **Upgrades:** buy Rod, Harpoon, Hull and Engine upgrades at the harbor shop, up to level 5 each.
+- **Fishing:** cast near the fish shadows. When the **!** appears, hook quickly, then hold to reel. Ease off when the fish is **thrashing** or the tension bar turns red. The line only snaps if it stays at full tension, and the fish slips back only a little while you wait. Fish tire as you reel them in, so the end of the fight is easier than the start. Every fish can be landed with the starting rod; a better rod makes big fish much quicker.
+- **Map:** the lake is 6400 × 4000 with seven areas, each with its own fish, enemies and mini-boss:
+
+  | Area | Highlights | Enemies | Mini-boss |
+  |---|---|---|---|
+  | Shallows | Minnow, Bluegill, Perch | none (safe) | none |
+  | Open Water | Bass, Pike, Salmon | Piranha packs | **Old Snapjaw** (charges) |
+  | Coral Reef | Clownfish, Parrotfish, Lionfish, Mahi-mahi | Barracuda | **Reef Tyrant** (summons barracuda) |
+  | Murky Marsh | Catfish, Gar, Snakehead | Piranha, Electric Eel, Gator | **Marsh King** (dives, then bursts up) |
+  | Frozen Fjord | Arctic Char, Cod, Halibut, King Crab | Leopard Seal, Orca | **Frostfang** (charges) |
+  | The Deep | Tuna, Swordfish, Marlin, Oarfish | Shark, Giant Squid | **Leviathan** (the big boss: slams and summons sharks) |
+  | Volcanic Rift | Lanternfish, Fangtooth, Gulper Eel, Coelacanth | Anglerfish, Magma Eel, Giant Squid | **Magma Wyrm** (telegraphed area slam) |
+
+  Rare glowing fish: Golden Koi (anywhere), Ancient Sturgeon (Marsh, Fjord) and Coelacanth (Deep, Rift).
+- **Bosses:** mini-bosses appear every few minutes in their area and the Leviathan every five. Everyone who damages a boss shares its reward. Get out of the red circle before a slam lands.
+- **Outposts:** besides the main harbor there are two outposts on the way out (Reef Outpost and Deep Outpost). They're safe, heal you and have the full shop. If you sink, you respawn at the nearest one and lose 10% of your coins.
+- **Danger:** enemies stay in their own areas, so sailing back into safer water shakes them off. You heal in harbors and outposts, where no fish can follow.
+- **Upgrades:** buy Rod, Harpoon, Hull and Engine upgrades at any shop, up to level 7 each.
 - **Saving:** progress is saved per browser and per room. Coins, upgrades and best catch are kept when you come back.
 
 ## Files
@@ -50,7 +64,7 @@ public/game.js       Client: input, prediction, rendering
 
 ## Tuning
 
-Most of the balance lives in `public/shared.js`: fish values, rarity per zone, enemy HP and damage, upgrade prices, and map layout. Add a fish by adding a line to `FISH`, and it spawns, renders and can be caught automatically. The Leviathan's timer (`bossTimer`) is in `src/game.js`.
+Most of the balance lives in `public/shared.js`: the zones, outposts, fish values and spawn weights per zone, enemies and bosses (HP, damage, abilities), upgrade prices and stats. Islands come from a seeded generator there, so change the seed for a different map. Add a fish by adding a line to `FISH` and it spawns, renders and can be caught automatically. Boss timers (`BOSS_FIRST`, `BOSS_RESPAWN`) and the reeling formulas are in `src/game.js`.
 
 ## Costs
 

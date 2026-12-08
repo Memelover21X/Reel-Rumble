@@ -177,7 +177,11 @@ export class Lake {
       }
     }
 
-    if (this.tickN % SNAP_EVERY === 0) this.broadcast(g.snapshot());
+    if (this.tickN % SNAP_EVERY === 0) {
+      for (const c of this.conns.values()) {
+        if (c.joined) this.send(c, g.snapshotFor(g.players.get(c.id)));
+      }
+    }
     if (this.tickN % (TICK_HZ * 2) === 0) this.sendLeaderboard();
     if (this.tickN % (TICK_HZ * 30) === 0) {
       for (const c of this.conns.values()) {
