@@ -1,7 +1,7 @@
 import {
   WORLD, HARBOR, HARBORS, ISLANDS, ZONES, FISH, HOSTILE, UPGRADES, MAX_LV, CAST_RANGE, COLORS,
   zoneAt, inHarbor, harborAt, playerStats, stepBoat, upgradeCost, seeded, GAME_VERSION,
-} from './shared.js?v=3';
+} from './shared.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('c');
@@ -21,6 +21,28 @@ if (!token || !/^[a-z0-9]{16,40}$/i.test(token)) {
   store.set('rr_token', token);
 }
 $('name').value = store.get('rr_name') || '';
+
+// ---------- account code ----------
+// The token is the account. Showing it lets players move their progress to another device, browser or address.
+const TOKEN_OK = /^[a-z0-9]{16,40}$/i;
+function showCode() { $('mycode').textContent = token; }
+showCode();
+$('copycode').onclick = async () => {
+  try { await navigator.clipboard.writeText(token); $('codemsg').textContent = 'Copied! Keep it somewhere safe.'; }
+  catch { $('codemsg').textContent = 'Press and hold the code to copy it.'; }
+};
+// Returns false if a code was typed but isn't valid.
+function applyCode() {
+  const c = $('usecode').value.replace(/\s+/g, '');
+  if (!c) return true;
+  if (!TOKEN_OK.test(c)) { $('account').open = true; $('codemsg').textContent = "That doesn't look like an account code."; return false; }
+  token = c.toLowerCase();
+  store.set('rr_token', token);
+  $('usecode').value = '';
+  showCode();
+  return true;
+}
+$('usecode').addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
 $('room').value = new URLSearchParams(location.search).get('room') || store.get('rr_room') || '';
 
 // ---------- state ----------
@@ -69,6 +91,7 @@ $('play').onclick = start;
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
 $('room').addEventListener('keydown', (e) => { if (e.key === 'Enter') start(); });
 function start() {
+  if (!applyCode()) return;
   wantName = $('name').value.trim().slice(0, 16) || 'Angler';
   room = $('room').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') || 'main';
   store.set('rr_name', wantName); store.set('rr_room', room === 'main' ? '' : room);

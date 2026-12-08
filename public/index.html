@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Reel Rumble</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -15,6 +15,13 @@
   <input id="name" maxlength="16" placeholder="Your name" autocomplete="off">
   <input id="room" maxlength="32" placeholder="Room (blank = main)" autocomplete="off">
   <button id="play">Set sail</button>
+  <details id="account">
+    <summary>Account code</summary>
+    <p>This code is your account. Use it to get your coins and upgrades back on another device, browser or web address.</p>
+    <div class="coderow"><code id="mycode"></code><button id="copycode" type="button">Copy</button></div>
+    <input id="usecode" maxlength="40" placeholder="Paste a code to switch account" autocomplete="off" spellcheck="false">
+    <div id="codemsg"></div>
+  </details>
   <div class="help desk">
     <b>WASD</b> sail · <b>Click / Space</b> cast, hook, hold to reel<br>
     <b>Right-click / F</b> harpoon · <b>E</b> shop (harbor &amp; outposts) · <b>Q</b> reel in · <b>Enter</b> chat
@@ -55,6 +62,6 @@
   <div id="dead" hidden>Sunk! Respawning at the harbor…</div>
   <div id="conn" hidden>Reconnecting…</div>
 </div>
-<script type="module" src="game.js?v=3"></script>
+<script type="module" src="game.js?v=4"></script>
 </body>
 </html>
