@@ -11,6 +11,14 @@ canvas { position: fixed; inset: 0; display: block; }
 #join input:focus { border-color: #5eead4; }
 button { font: inherit; cursor: pointer; }
 #play { width: 100%; padding: 12px; border: 0; border-radius: 9px; background: linear-gradient(90deg, #14b8a6, #0ea5e9); color: #fff; font-weight: 700; font-size: 17px; }
+#account { margin-top: 12px; text-align: left; font-size: 13px; }
+#account summary { cursor: pointer; opacity: .8; text-align: center; }
+#account p { margin: 8px 0; opacity: .75; line-height: 1.4; }
+.coderow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.coderow code { flex: 1; padding: 8px; border-radius: 8px; background: rgba(0,0,0,.35); font-size: 12px; word-break: break-all; user-select: all; -webkit-user-select: all; }
+.coderow button { padding: 8px 12px; border: 0; border-radius: 8px; background: #0ea5e9; color: #fff; font-weight: 700; }
+#account input { margin-bottom: 4px; font-size: 14px; }
+#codemsg { min-height: 16px; font-size: 12px; }
 .help { margin-top: 14px; font-size: 13px; line-height: 1.6; opacity: .75; }
 .mob { display: none; }
 body.touch .mob { display: block; }
