@@ -18,6 +18,12 @@ Wrangler prints your URL, for example `https://reel-rumble.<you>.workers.dev`. S
 - **Custom domain:** in the Cloudflare dashboard, open Workers & Pages → reel-rumble → Settings → Domains & Routes.
 - **Test locally:** run `npx wrangler dev`, then open http://localhost:8787 in two tabs.
 
+## 3D version
+
+Open `/3d` (for example `https://reel-rumble.<you>.workers.dev/3d/`) for **Reel Rumble 3D**. It's the same game and the same lake, so 3D and 2D players see each other, fish together and share accounts, rooms and leaderboards. Controls are the same; scroll to zoom. Each start screen links to the other version.
+
+The 3D view uses [Three.js](https://threejs.org) (MIT licence), bundled in `public/3d/three.min.js`. Everything except drawing (networking, input, HUD, prediction) comes from the 2D client in `public/game.js`, which exposes a few hooks for other renderers.
+
 ## How to play
 
 | | Desktop | Phone |
@@ -59,7 +65,8 @@ src/game.js          The game simulation (fish AI, fishing, combat, spawning)
 public/shared.js     Shared constants: fish list, upgrades, map, boat physics
 public/index.html    Page + HUD
 public/style.css     Styling
-public/game.js       Client: input, prediction, rendering
+public/game.js       Client: input, prediction, 2D rendering (+ hooks for the 3D view)
+public/3d/           Reel Rumble 3D: index.html, game3d.js (Three.js renderer), three.min.js
 ```
 
 ## Tuning

@@ -1,7 +1,7 @@
 import {
   WORLD, HARBOR, HARBORS, ISLANDS, ZONES, FISH, HOSTILE, UPGRADES, MAX_LV, CAST_RANGE, COLORS,
   zoneAt, inHarbor, harborAt, playerStats, stepBoat, upgradeCost, seeded, GAME_VERSION,
-} from './shared.js?v=4';
+} from './shared.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('c');
@@ -315,7 +315,8 @@ $('shopclose').onclick = () => toggleShop(false);
 // ---------- input ----------
 const myPlayer = () => players.get(myId);
 const myLine = () => myPlayer()?.line || null;
-const worldMouse = () => ({ x: input.mouseX - W / 2 + cam.x, y: input.mouseY - H / 2 + cam.y });
+// A 3D renderer replaces this with a raycast onto the water (see hooks at the bottom).
+const worldMouse = () => (hooks.pick ? hooks.pick(input.mouseX, input.mouseY) : { x: input.mouseX - W / 2 + cam.x, y: input.mouseY - H / 2 + cam.y });
 
 function castTarget() {
   if (isTouch) return { x: local.x + Math.cos(local.a) * 220, y: local.y + Math.sin(local.a) * 220 };
@@ -1103,7 +1104,26 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
   update(dt);
-  draw();
+  if (hooks.render) hooks.render(dt); else draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// ---------- hooks for other renderers (the 3D view in /3d) ----------
+// The 3D page imports this module, which keeps networking, input, HUD and prediction,
+// and swaps drawing (render) and mouse-to-world picking (pick).
+const hooks = { render: null, pick: null };
+export const client = {
+  hooks, players, fish, fx, texts, warns, names, local, cam, input, isTouch, cx, cv,
+  get shots() { return shots; },
+  get myId() { return myId; },
+  get joined() { return joined; },
+  get me() { return me; },
+  get time() { return time; },
+  get shake() { return shake; },
+  get hurtFlash() { return hurtFlash; },
+  get W() { return W; },
+  get H() { return H; },
+  get DPR() { return DPR; },
+  drawMinimap, DECOR,
+};
